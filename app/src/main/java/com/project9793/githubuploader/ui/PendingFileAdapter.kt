@@ -36,7 +36,7 @@ class PendingFileAdapter(
     ) : RecyclerView.ViewHolder(binding.root) {
 
         fun bind(file: PickedFile) {
-            binding.tvFileName.text = file.name
+            binding.tvFileName.text = file.relativePath
             binding.tvFileSize.text = formatSize(file.size)
             binding.btnRemoveFile.setOnClickListener { onRemove(file) }
         }

@@ -1,5 +1,6 @@
 package com.project9793.githubuploader
 
+import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
 import android.provider.OpenableColumns
@@ -9,6 +10,7 @@ import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
 import androidx.appcompat.app.AppCompatActivity
+import androidx.documentfile.provider.DocumentFile
 import androidx.lifecycle.lifecycleScope
 import androidx.recyclerview.widget.LinearLayoutManager
 import com.project9793.githubuploader.data.GitHubApi
@@ -23,8 +25,8 @@ import kotlinx.coroutines.withContext
 import java.io.IOException
 
 /**
- * Picks files from the device and commits them to the selected repository with the
- * GitHub "create or update file" endpoint. Every successful call is a push to the branch.
+ * Picks single files or a whole folder (with every sub-folder) from the phone and commits them
+ * to the selected repository. Every successful call is a real commit, i.e. a push to the branch.
  */
 class UploadActivity : AppCompatActivity() {
 
@@ -48,8 +50,8 @@ class UploadActivity : AppCompatActivity() {
                     tooLarge++
                     continue
                 }
-                if (viewModel.files.any { it.uri == uri }) continue
-                viewModel.files.add(PickedFile(uri, meta.name, meta.size))
+                if (viewModel.files.any { it.relativePath == meta.name }) continue
+                viewModel.files.add(PickedFile(uri, meta.name, meta.name, meta.size))
                 added++
             }
             if (tooLarge > 0) {
@@ -59,6 +61,13 @@ class UploadActivity : AppCompatActivity() {
                 toast(getString(R.string.upload_no_files))
             }
             refreshFileList()
+        }
+
+    private val pickFolder =
+        registerForActivityResult(ActivityResultContracts.OpenDocumentTree()) { treeUri ->
+            if (treeUri != null) {
+                addFolder(treeUri)
+            }
         }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -100,19 +109,97 @@ class UploadActivity : AppCompatActivity() {
         binding.rvPending.adapter = fileAdapter
 
         binding.btnPickFiles.setOnClickListener { pickFiles.launch(arrayOf("*/*")) }
+        binding.btnPickFolder.setOnClickListener { pickFolder.launch(null) }
+        binding.btnClearFiles.setOnClickListener {
+            viewModel.files.clear()
+            refreshFileList()
+        }
         binding.btnUpload.setOnClickListener { startUpload() }
 
         binding.tvLog.text = viewModel.log.toString()
         refreshFileList()
     }
 
+    /** Walks a picked folder on a background thread and queues every file inside it. */
+    private fun addFolder(treeUri: Uri) {
+        setBusy(true)
+        appendLog(getString(R.string.log_reading_folder))
+        lifecycleScope.launch {
+            val found = withContext(Dispatchers.IO) {
+                try {
+                    contentResolver.takePersistableUriPermission(
+                        treeUri,
+                        Intent.FLAG_GRANT_READ_URI_PERMISSION
+                    )
+                } catch (e: Exception) {
+                    // Some providers do not offer a persistable grant; the URI is readable now.
+                }
+                val result = mutableListOf<PickedFile>()
+                val root = DocumentFile.fromTreeUri(this@UploadActivity, treeUri)
+                if (root != null) {
+                    collectFiles(root, "", result, 0)
+                }
+                result
+            }
+
+            var added = 0
+            var skipped = 0
+            for (file in found) {
+                val duplicate = viewModel.files.any { it.relativePath == file.relativePath }
+                if (file.size > MAX_BYTES || duplicate) {
+                    skipped++
+                    continue
+                }
+                viewModel.files.add(file)
+                added++
+            }
+            setBusy(false)
+            appendLog(getString(R.string.log_folder_done, added, skipped))
+            if (found.isEmpty()) {
+                toast(getString(R.string.folder_empty))
+            } else if (found.size >= MAX_FILES) {
+                toast(getString(R.string.folder_capped, MAX_FILES))
+            }
+            refreshFileList()
+        }
+    }
+
+    private fun collectFiles(
+        dir: DocumentFile,
+        prefix: String,
+        out: MutableList<PickedFile>,
+        depth: Int
+    ) {
+        if (depth > MAX_DEPTH || out.size >= MAX_FILES) return
+        for (child in dir.listFiles()) {
+            if (out.size >= MAX_FILES) return
+            val name = child.name ?: continue
+            if (child.isDirectory) {
+                // Build output and version-control folders are never useful in a commit.
+                if (name == ".git" || name == ".gradle" || name == "build") continue
+                val next = if (prefix.isEmpty()) name else prefix + "/" + name
+                collectFiles(child, next, out, depth + 1)
+            } else {
+                val path = if (prefix.isEmpty()) name else prefix + "/" + name
+                out.add(PickedFile(child.uri, name, path, child.length()))
+            }
+        }
+    }
+
     private fun refreshFileList() {
         fileAdapter.submit(viewModel.files.toList())
+        val totalBytes = viewModel.files.sumOf { it.size }
         binding.tvSelectedCount.text = if (viewModel.files.isEmpty()) {
             getString(R.string.selected_none)
         } else {
-            getString(R.string.selected_count, viewModel.files.size)
+            getString(
+                R.string.selected_count,
+                viewModel.files.size,
+                PendingFileAdapter.formatSize(totalBytes)
+            )
         }
+        binding.btnClearFiles.visibility =
+            if (viewModel.files.isEmpty()) View.GONE else View.VISIBLE
         binding.btnUpload.isEnabled = viewModel.files.isNotEmpty() && !isBusy()
     }
 
@@ -123,7 +210,7 @@ class UploadActivity : AppCompatActivity() {
             return
         }
         val branch = binding.etBranch.text?.toString()?.trim().orEmpty().ifBlank { defaultBranch }
-        val folder = binding.etTargetFolder.text?.toString()?.trim()?.trim('/').orEmpty()
+        val folder = binding.etTargetFolder.text?.toString()?.trim().orEmpty()
         val message = binding.etCommitMessage.text?.toString()?.trim().orEmpty()
             .ifBlank { getString(R.string.default_commit_message) }
 
@@ -132,7 +219,7 @@ class UploadActivity : AppCompatActivity() {
             var succeeded = 0
             var failed = 0
             for (file in files) {
-                val path = if (folder.isEmpty()) file.name else folder + "/" + file.name
+                val path = targetPath(folder, file.relativePath)
                 try {
                     appendLog(getString(R.string.log_uploading, path))
                     val bytes = withContext(Dispatchers.IO) {
@@ -167,10 +254,19 @@ class UploadActivity : AppCompatActivity() {
         }
     }
 
+    /** Joins the optional target folder with the file's path inside the repository. */
+    private fun targetPath(folder: String, relativePath: String): String {
+        val cleanFolder = folder.trim().trim('/')
+        val cleanPath = relativePath.trim().trim('/')
+        return if (cleanFolder.isEmpty()) cleanPath else cleanFolder + "/" + cleanPath
+    }
+
     private fun setBusy(busy: Boolean) {
         binding.progressUpload.visibility = if (busy) View.VISIBLE else View.GONE
         binding.btnUpload.isEnabled = !busy && viewModel.files.isNotEmpty()
         binding.btnPickFiles.isEnabled = !busy
+        binding.btnPickFolder.isEnabled = !busy
+        binding.btnClearFiles.isEnabled = !busy
         binding.etBranch.isEnabled = !busy
         binding.etTargetFolder.isEnabled = !busy
         binding.etCommitMessage.isEnabled = !busy
@@ -217,5 +313,7 @@ class UploadActivity : AppCompatActivity() {
 
         /** The contents API accepts up to 100 MB; 25 MB keeps memory use safe on a phone. */
         private const val MAX_BYTES = 25L * 1024L * 1024L
+        private const val MAX_FILES = 300
+        private const val MAX_DEPTH = 12
     }
 }

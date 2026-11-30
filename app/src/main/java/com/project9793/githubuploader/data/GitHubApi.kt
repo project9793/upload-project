@@ -188,9 +188,9 @@ object GitHubApi {
             name = name,
             owner = owner,
             fullName = json.optString("full_name", fallbackFullName),
-            description = json.optString("description"),
+            description = if (json.isNull("description")) "" else json.optString("description"),
             isPrivate = json.optBoolean("private"),
-            defaultBranch = json.optString("default_branch", "main").ifBlank { "main" },
+            defaultBranch = if (json.isNull("default_branch")) "main" else json.optString("default_branch", "main").ifBlank { "main" },
             htmlUrl = json.optString("html_url")
         )
     }

@@ -11,7 +11,7 @@ every upload is a real **commit / push** to the branch.
 | --- | --- |
 | Connect | Paste a personal access token, verify it with `GET /user`, token is stored encrypted (`EncryptedSharedPreferences` + Android keystore) |
 | Repositories | Lists repositories with `GET /user/repos`, pull-to-refresh, search box, `+` button to create a repository (`POST /user/repos`) |
-| Upload | Pick one or many files from the phone, choose branch, optional target folder and commit message, then upload |
+| Upload | Pick single files **or a whole folder** (all sub-folders included) from the phone, choose branch, optional target folder and commit message, then upload |
 
 - Language: **Kotlin** (coroutines, no XML-free Compose), UI in **XML layouts** with Material 3 and ViewBinding.
 - HTTP: OkHttp + `org.json` (no Retrofit/Gson, so no annotation processing).
@@ -60,6 +60,20 @@ run `gradle wrapper` once as shown above.
 3. Tap a repository, then **Select files** (you can pick several), optionally set a target folder such
    as `images/2026`, keep or change the commit message, and tap **Upload and push**.
 4. The log panel shows one line per file with the new commit sha, or the exact GitHub error message.
+
+## Uploading a whole project
+
+Tap **Select folder** on the upload screen and pick the project folder (for example the extracted
+`GitHubUploader` folder). Every file inside it is queued with its sub-folder path
+(`app/src/main/...`), so the repository gets the real structure in one go. `.git`, `.gradle` and
+`build` folders are skipped; up to 300 files and 25 MB per file.
+
+## Release APK
+
+`app/build.gradle.kts` reads the signing details from environment variables
+(`RELEASE_KEYSTORE_PATH`, `RELEASE_KEYSTORE_PASSWORD`, `RELEASE_KEY_ALIAS`, `RELEASE_KEY_PASSWORD`).
+The GitHub Actions workflow `Update source and build release APK` creates a keystore once, keeps it
+in the Actions cache and produces a signed `app-release.apk`.
 
 ## Limits
 
