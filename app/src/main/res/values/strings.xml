@@ -1,0 +1,56 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">GitHub Uploader</string>
+
+    <!-- Sign in -->
+    <string name="token_card_title">Connect your GitHub account</string>
+    <string name="token_card_help">Paste a personal access token for the account project9793. Classic token: tick the "repo" scope. Fine-grained token: give it Contents (read and write) and Administration (read and write) on the repositories you want to use. The token is stored encrypted on this device only.</string>
+    <string name="hint_token">Personal access token (ghp_… or github_pat_…)</string>
+    <string name="action_save_token">Save and connect</string>
+    <string name="action_clear_token">Clear token</string>
+    <string name="status_signed_out">No token saved yet. Add one to load your repositories.</string>
+    <string name="status_signed_in">Signed in as %1$s</string>
+    <string name="status_error">Error: %1$s</string>
+    <string name="token_missing">Save a GitHub token first.</string>
+
+    <!-- Repository list -->
+    <string name="hint_search_repos">Search repositories</string>
+    <string name="label_repositories">Repositories</string>
+    <string name="empty_repos">No repositories yet. Tap the + button to create one.</string>
+    <string name="empty_repos_signed_out">Connect your GitHub account to see repositories.</string>
+    <string name="empty_search">No repository matches your search.</string>
+    <string name="repo_no_description">No description</string>
+    <string name="repo_private">Private</string>
+    <string name="repo_public">Public</string>
+    <string name="fab_new_repo">Create repository</string>
+
+    <!-- Create repository dialog -->
+    <string name="create_repo_title">New repository</string>
+    <string name="hint_repo_name">Repository name</string>
+    <string name="hint_repo_description">Description (optional)</string>
+    <string name="label_private_repo">Private repository</string>
+    <string name="label_auto_init">Add a README (initialise with a first commit)</string>
+    <string name="action_create">Create</string>
+    <string name="error_repo_name">Use letters, digits, dot, dash or underscore only.</string>
+    <string name="repo_created">Repository %1$s created.</string>
+
+    <!-- Upload screen -->
+    <string name="upload_repo_meta">Default branch: %1$s</string>
+    <string name="hint_branch">Branch</string>
+    <string name="hint_target_folder">Target folder in the repository (optional)</string>
+    <string name="hint_commit_message">Commit message</string>
+    <string name="default_commit_message">Upload files from GitHub Uploader</string>
+    <string name="action_pick_files">Select files</string>
+    <string name="action_upload">Upload and push</string>
+    <string name="selected_none">No files selected.</string>
+    <string name="selected_count">%1$d file(s) selected</string>
+    <string name="upload_no_files">Select at least one file.</string>
+    <string name="file_too_large">Files larger than %1$s are skipped. Use the GitHub web page for bigger files.</string>
+    <string name="upload_done">Uploaded %1$d file(s), %2$d failed.</string>
+    <string name="log_uploading">Uploading %1$s …</string>
+    <string name="log_created">✓ %1$s created (commit %2$s)</string>
+    <string name="log_updated">✓ %1$s updated (commit %2$s)</string>
+    <string name="log_failed">✗ %1$s: %2$s</string>
+    <string name="remove_file">Remove file</string>
+    <string name="log_title">Log</string>
+</resources>
